@@ -272,6 +272,28 @@ public:
     PsychicMqttClient &onTopic(const char *topic, int qos, OnMessageUserCallback callback);
 
     /**
+     * @brief Removes all per-topic callbacks previously registered via onTopic() for the
+     * given topic and, if the client is currently connected, sends an MQTT UNSUBSCRIBE.
+     *
+     * The malloc'd topic string stored alongside each removed callback is freed.
+     * Calling this method is the symmetric counterpart to onTopic(): without it, every
+     * onTopic() registration leaks both the topic string and the std::function for the
+     * lifetime of the PsychicMqttClient instance, and the leaked entries continue to be
+     * iterated on every incoming message and re-subscribed on every reconnect.
+     *
+     * The match is by exact string equality against the topic stored at onTopic() time,
+     * not MQTT wildcard expansion — pass the same string that was used to register.
+     * If multiple callbacks were registered for the same topic, all of them are removed.
+     *
+     * Safe to call when not connected: the callback entries are still removed, no MQTT
+     * UNSUBSCRIBE is sent, and -1 is returned.
+     *
+     * @param topic The topic previously passed to onTopic().
+     * @return Message ID from the MQTT UNSUBSCRIBE on success, -1 if not connected or on failure.
+     */
+    int offTopic(const char *topic);
+
+    /**
      * @brief Registers a callback function to be called when a message is published.
      *
      * @param callback The callback function with the signature void(int msgId) to be registered.

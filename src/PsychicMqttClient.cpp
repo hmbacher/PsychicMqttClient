@@ -1,5 +1,7 @@
 #include "PsychicMqttClient.h"
 
+#include <algorithm>
+
 static const char *TAG = "🐙";
 
 static void log_error_if_nonzero(const char *message, int error_code)
@@ -260,6 +262,31 @@ PsychicMqttClient &PsychicMqttClient::onTopic(const char *topic, int qos, OnMess
     if (_connected)
         subscribe(topic, qos);
     return *this;
+}
+
+int PsychicMqttClient::offTopic(const char *topic)
+{
+    // Erase-remove every entry whose stored topic matches `topic`, freeing the
+    // malloc'd topic string for each removed entry. std::remove_if compacts the
+    // vector in-place; the lambda is invoked exactly once per element.
+    auto removed = std::remove_if(
+        _onMessageUserCallbacks.begin(), _onMessageUserCallbacks.end(),
+        [topic](OnMessageUserCallback_t &cb) {
+            if (cb.topic != nullptr && strcmp(cb.topic, topic) == 0)
+            {
+                free(cb.topic);
+                cb.topic = nullptr;
+                return true;
+            }
+            return false;
+        });
+    _onMessageUserCallbacks.erase(removed, _onMessageUserCallbacks.end());
+
+    if (!_connected)
+        return -1;
+
+    ESP_LOGI(TAG, "Unsubscribing from topic %s (callback removed)", topic);
+    return esp_mqtt_client_unsubscribe(_client, topic);
 }
 
 PsychicMqttClient &PsychicMqttClient::onPublish(OnPublishUserCallback callback)
